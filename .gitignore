@@ -1,0 +1,38 @@
+# Model weights & caches (never commit large weights)
+models/
+*.gguf
+*.bin
+*.safetensors
+*.onnx
+*.pt
+
+# Portable binaries & build outputs
+bin/
+*.exe
+desktop/build/
+desktop/dist/
+desktop/*.spec
+desktop/localai.ico
+
+# Python virtual environments & bytecode
+.venv/
+**/.venv/
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+
+# Runtime state, secrets, logs & personal data
+logs/
+hub/data/
+open-webui/data/
+open-webui/docker-data/
+open-webui/.webui_secret_key
+inbox/
+knowledge/*
+!knowledge/LocalAI-使用说明.md
+
+# OS junk
+Thumbs.db
+desktop.ini
+.DS_Store

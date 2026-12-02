@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LocalAI 中枢 — 无审查本地混合大模型工作站</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #131a26;
+      --panel-2: #192233;
+      --border: #253249;
+      --text: #e6edf7;
+      --muted: #8ea0bc;
+      --accent: #4f9cff;
+      --accent-2: #22d3ee;
+      --purple: #a78bfa;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --radius: 12px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      background: linear-gradient(135deg, #101827 0%, #171c33 100%);
+      border-bottom: 1px solid var(--border);
+      padding: 13px 22px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-logo {
+      width: 38px; height: 38px; border-radius: 10px;
+      background: linear-gradient(135deg, var(--purple), var(--accent-2));
+      display: grid; place-items: center; font-weight: 800; color: #08101c; font-size: 18px;
+    }
+    .brand h1 { margin: 0; font-size: 17px; font-weight: 700; }
+    .brand small { color: var(--muted); font-size: 12px; }
+    .header-links { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 5px 11px; border-radius: 999px; font-size: 12px;
+      background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
+      text-decoration: none; cursor: pointer;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+    .dot.on { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .btn {
+      background: var(--accent); color: #07101c; border: none; border-radius: 8px;
+      padding: 8px 14px; font-weight: 600; cursor: pointer; font-size: 13px;
+      transition: opacity .15s, transform .1s;
+    }
+    .btn:hover { opacity: .92; }
+    .btn:active { transform: scale(.98); }
+    .btn:disabled { opacity: .45; cursor: not-allowed; }
+    .btn-purple { background: linear-gradient(135deg, #a78bfa, #60a5fa); color: #07101c; }
+    .btn-secondary { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-danger { background: rgba(239,68,68,.18); color: #fca5a5; border: 1px solid rgba(239,68,68,.4); }
+    .btn-green { background: rgba(34,197,94,.2); color: #86efac; border: 1px solid rgba(34,197,94,.45); }
+
+    .container { max-width: 1380px; margin: 0 auto; padding: 16px 22px 36px; }
+
+    .telemetry {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .metric-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 15px;
+    }
+    .metric-label { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; }
+    .metric-val { font-size: 18px; font-weight: 700; margin: 3px 0 6px; }
+    .bar { height: 7px; border-radius: 99px; background: #0d1421; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width .35s; }
+    .bar-fill.warn { background: linear-gradient(90deg, var(--amber), var(--red)); }
+
+    .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); margin-bottom: 16px; flex-wrap: wrap; }
+    .tab-btn {
+      padding: 10px 16px; background: transparent; border: none; color: var(--muted);
+      cursor: pointer; font-size: 13.5px; font-weight: 600; border-bottom: 2px solid transparent;
+    }
+    .tab-btn.active { color: var(--accent-2); border-bottom-color: var(--accent-2); }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .grid-2 { display: grid; grid-template-columns: 1.15fr 1fr; gap: 16px; }
+    @media (max-width: 980px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px;
+    }
+    .card h2 { margin: 0 0 10px; font-size: 15.5px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .card p.sub { margin: -4px 0 12px; font-size: 12.5px; color: var(--muted); }
+
+    input[type="text"], select, textarea {
+      width: 100%; background: #0d1421; border: 1px solid var(--border);
+      color: var(--text); border-radius: 8px; padding: 8px 11px; font-size: 13.5px;
+      font-family: inherit;
+    }
+    textarea { min-height: 74px; resize: vertical; }
+    .row { display: flex; gap: 9px; align-items: center; flex-wrap: wrap; }
+    .row > * { flex-shrink: 0; }
+    .grow { flex: 1; min-width: 160px; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 8px 9px; border-bottom: 1px solid #1e293b; vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; }
+    .scroll-box { max-height: 410px; overflow-y: auto; }
+
+    .answer-box {
+      background: #0d1421; border: 1px solid var(--border); border-radius: 10px;
+      padding: 13px; white-space: pre-wrap; font-size: 14px; min-height: 100px;
+    }
+    .source-chip {
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px;
+      padding: 8px 10px; margin-top: 8px; font-size: 12px;
+    }
+    .source-chip strong { color: var(--accent-2); }
+
+    .catalog-card {
+      background: #0d1421; border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px; margin-bottom: 10px;
+    }
+    .catalog-card.installed { border-color: rgba(34,197,94,.45); }
+    .pill {
+      display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+      background: rgba(167,139,250,.18); color: #d8b4fe; border: 1px solid rgba(167,139,250,.35);
+    }
+    .pill.green { background: rgba(34,197,94,.16); color: #86efac; border-color: rgba(34,197,94,.4); }
+    .pill.cyan { background: rgba(34,211,238,.16); color: #67e8f9; border-color: rgba(34,211,238,.4); }
+
+    .mic-btn {
+      width: 78px; height: 78px; border-radius: 50%; border: 2px solid var(--accent);
+      background: radial-gradient(circle, rgba(79,156,255,.25), rgba(15,23,42,.9));
+      color: var(--text); font-size: 26px; cursor: pointer; display: grid; place-items: center;
+      transition: all .2s;
+    }
+    .mic-btn.recording {
+      border-color: var(--red); background: radial-gradient(circle, rgba(239,68,68,.4), rgba(15,23,42,.95));
+      box-shadow: 0 0 25px rgba(239,68,68,.55); transform: scale(1.06);
+    }
+    .chat-log { display: flex; flex-direction: column; gap: 10px; height: 390px; overflow-y: auto; padding-right: 4px; }
+    .msg { padding: 10px 13px; border-radius: 10px; font-size: 13.5px; max-width: 92%; white-space: pre-wrap; word-break: break-word; }
+    .msg.user { align-self: flex-end; background: rgba(79,156,255,.2); border: 1px solid rgba(79,156,255,.4); }
+    .msg.ai { align-self: flex-start; background: #0d1421; border: 1px solid var(--border); }
+    .msg-meta { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+    .dropzone {
+      border: 1.5px dashed var(--border); border-radius: 10px; padding: 15px; text-align: center;
+      color: var(--muted); font-size: 13px; cursor: pointer; transition: border-color .2s;
+    }
+    .dropzone:hover { border-color: var(--accent); color: var(--text); }
+    .toast {
+      position: fixed; right: 20px; bottom: 20px; background: #1e293b; border: 1px solid var(--accent);
+      color: var(--text); padding: 11px 16px; border-radius: 10px; font-size: 13px; display: none; z-index: 999;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-logo">AI</div>
+      <div>
+        <h1>LocalAI 无审查混合大模型中枢</h1>
+        <small>RTX 5070 Ti 16GB VRAM + 64GB RAM · 100% 本地离线 · 零审查限制</small>
+      </div>
+    </div>
+    <div class="header-links">
+      <span class="badge"><span id="dot-ollama" class="dot"></span>Ollama</span>
+      <span class="badge"><span id="dot-llama" class="dot"></span>MoE :8080</span>
+      <a class="badge" href="http://127.0.0.1:3000" target="_blank">
+        <span id="dot-webui" class="dot"></span>Open WebUI :3000 ↗
+      </a>
+      <button class="btn btn-danger" style="padding:5px 11px;font-size:12px" onclick="stopAllServices()">⏹️ 停服务释放显存</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <!-- Hardware Telemetry -->
+    <div class="telemetry">
+      <div class="metric-card">
+        <div class="metric-label"><span>GPU 显存 (VRAM)</span><span id="gpu-temp">--°C</span></div>
+        <div class="metric-val" id="gpu-vram">-- / -- GB</div>
+        <div class="bar"><div id="bar-vram" class="bar-fill" style="width:0%"></div></div>
+        <div class="metric-label" style="margin-top:5px"><span id="gpu-name">检测中...</span><span id="gpu-util">0%</span></div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label"><span>系统大内存 (RAM · MoE专家层)</span><span id="ram-pct">0%</span></div>
+        <div class="metric-val" id="ram-val">-- / 64 GB</div>
+        <div class="bar"><div id="bar-ram" class="bar-fill" style="width:0%"></div></div>
+        <div class="metric-label" style="margin-top:5px"><span id="cpu-info">CPU --%</span><span id="ram-free">可用 -- GB</span></div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label"><span>E 盘模型与知识库</span><span id="rag-count">0 篇文档</span></div>
+        <div class="metric-val" id="disk-val">-- GB 空闲</div>
+        <div class="bar"><div id="bar-disk" class="bar-fill" style="width:0%"></div></div>
+        <div class="metric-label" style="margin-top:5px"><span>路径: E:\LocalAI\</span><span id="running-count">0 模型驻留</span></div>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('uncensored', this)">🔓 无审查对话 & 模型中心</button>
+      <button class="tab-btn" onclick="switchTab('rag', this)">📚 私有知识库 RAG</button>
+      <button class="tab-btn" onclick="switchTab('org', this)">🗂️ 智能文件整理</button>
+      <button class="tab-btn" onclick="switchTab('voice', this)">🎙️ 本地语音助手</button>
+      <button class="tab-btn" onclick="switchTab('models', this)">⚡ 混合推理调度</button>
+    </div>
+
+    <!-- TAB 1: UNCENSORED CHAT & MODEL STORE -->
+    <div id="tab-uncensored" class="tab-panel active">
+      <div class="grid-2">
+        <div class="card">
+          <h2>
+            <span>🔓 本地无审查直连对话</span>
+            <button class="btn btn-secondary" style="padding:4px 10px;font-size:12px" onclick="clearDirectChat()">清空对话</button>
+          </h2>
+          <div class="row" style="margin-bottom:10px">
+            <select id="chat-backend" style="width:165px">
+              <option value="ollama">Ollama（14B/30B）</option>
+              <option value="llama_server">llama-server MoE (:8080)</option>
+            </select>
+            <select id="chat-model" class="grow"></select>
+            <label style="font-size:12px;display:flex;align-items:center;gap:4px">
+              <input type="checkbox" id="chat-think" /> 深度思考
+            </label>
+          </div>
+          <div id="direct-chat-log" class="chat-log" style="margin-bottom:10px">
+            <div class="msg ai">已连接本地无审查模型引擎。所有对话 100% 在本机运行，不上传云端、无过滤审查。默认优先使用 <b>huihui_ai/qwen3-abliterated</b> 系列。</div>
+          </div>
+          <div class="row" style="align-items:stretch">
+            <textarea id="direct-chat-input" class="grow" style="min-height:54px" placeholder="直接输入问题（Ctrl+Enter 发送）..."></textarea>
+            <button class="btn btn-purple" id="btn-chat-send" onclick="sendDirectChat()">发送</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>
+            <span>无审查开源模型库（一键拉取）</span>
+            <button class="btn btn-secondary" style="padding:4px 10px;font-size:12px" onclick="loadCatalog()">🔄 刷新</button>
+          </h2>
+          <p class="sub">精选社区口碑最高、适配 16GB 显存 + 64GB 内存的 Abliterated / Dolphin 开源权重。</p>
+
+          <!-- Live Pull Progress -->
+          <div id="pull-progress-box" style="display:none;margin-bottom:12px;background:#0d1421;border:1px solid var(--accent);border-radius:10px;padding:10px">
+            <div class="metric-label"><span id="pull-label">下载中...</span><span id="pull-pct">0%</span></div>
+            <div class="bar" style="margin-top:6px"><div id="pull-bar" class="bar-fill" style="width:0%"></div></div>
+          </div>
+
+          <!-- Custom Pull -->
+          <div class="row" style="margin-bottom:12px">
+            <input type="text" id="custom-pull-input" class="grow" placeholder="手动输入任意 Ollama 或 hf.co/... GGUF 名称一键拉取" />
+            <button class="btn" onclick="pullCustomModel()">拉取</button>
+          </div>
+
+          <div id="uncensored-catalog" class="scroll-box" style="max-height:370px"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: RAG -->
+    <div id="tab-rag" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2>知识库智能问答 <span style="font-size:12px;color:var(--muted)" id="rag-meta"></span></h2>
+          <p class="sub">混合检索（bge-m3 语义向量 + SQLite FTS5 关键词），附带原文出处引用。</p>
+          <div class="row" style="margin-bottom:10px">
+            <select id="rag-backend" style="width:185px">
+              <option value="ollama">Ollama（自动选模型）</option>
+              <option value="llama_server">llama-server MoE (:8080)</option>
+            </select>
+            <select id="rag-model" class="grow"></select>
+            <button class="btn" id="btn-rag-ask" onclick="askRag()">检索并回答</button>
+          </div>
+          <textarea id="rag-q" placeholder="输入问题（Ctrl+Enter 发送）..."></textarea>
+          <div style="margin-top:12px">
+            <div class="answer-box" id="rag-answer">答案将显示在这里...</div>
+            <div id="rag-sources"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>
+            <span>本地文档库（自动监听更新）</span>
+            <button class="btn btn-secondary" onclick="scanRag()">🔄 重新扫描</button>
+          </h2>
+          <p class="sub">支持 PDF / Word(.docx) / Excel(.xlsx) / Markdown / TXT / 代码。目录：<code>E:\LocalAI\knowledge\</code></p>
+          <div class="dropzone" onclick="document.getElementById('rag-file-input').click()">
+            点击上传文档到私有知识库（立即向量化索引）
+            <input type="file" id="rag-file-input" style="display:none" multiple onchange="uploadRagFiles(this.files)" />
+          </div>
+          <div class="scroll-box" style="margin-top:12px">
+            <table>
+              <thead><tr><th>文件名</th><th>切片</th><th>大小</th><th>操作</th></tr></thead>
+              <tbody id="rag-doc-list"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: FILE ORGANIZER -->
+    <div id="tab-org" class="tab-panel">
+      <div class="card" style="margin-bottom:14px">
+        <h2>全自动桌面 / 文件夹智能整理（先预览 · 后执行 · 可回滚）</h2>
+        <div class="row" style="margin-bottom:10px">
+          <button class="btn btn-secondary" onclick="setOrgPath('Desktop')">🖥️ 桌面</button>
+          <button class="btn btn-secondary" onclick="setOrgPath('Downloads')">📥 下载</button>
+          <button class="btn btn-secondary" onclick="setOrgPath('Inbox')">📦 LocalAI 收件箱</button>
+          <input type="text" id="org-path" class="grow" placeholder="输入目录路径..." />
+        </div>
+        <div class="row">
+          <label style="font-size:13px;display:flex;align-items:center;gap:6px;cursor:pointer">
+            <input type="checkbox" id="org-rename" /> 允许 AI 优化杂乱文件名
+          </label>
+          <select id="org-model" style="width:260px"></select>
+          <button class="btn" id="btn-org-plan" onclick="generatePlan()">1. 生成整理预览 (Dry-Run)</button>
+          <button class="btn btn-green" id="btn-org-apply" onclick="applyPlan()" disabled>2. 执行已勾选整理</button>
+          <button class="btn btn-danger" onclick="undoLast()">↩️ 撤销上次整理</button>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h2>整理方案预览 <span id="org-plan-meta" style="font-size:12px;color:var(--muted)"></span></h2>
+          <div class="scroll-box">
+            <table>
+              <thead><tr><th style="width:30px">选</th><th>原文件名</th><th>目标分类 / 新文件名</th><th>AI 理由</th></tr></thead>
+              <tbody id="org-plan-body"><tr><td colspan="4" style="color:var(--muted)">选择目录后点击「生成整理预览」...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <h2>整理历史与一键回滚</h2>
+          <div class="scroll-box">
+            <table>
+              <thead><tr><th>批次</th><th>时间</th><th>文件数</th><th>操作</th></tr></thead>
+              <tbody id="org-history-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 4: VOICE ASSISTANT -->
+    <div id="tab-voice" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2>本地 Whisper 语音转写 + TTS 实时助手</h2>
+          <p class="sub">语音识别由本机 <code>faster-whisper</code> (20核 CPU int8) 完成；支持 100% 离线语音与 Edge 中文语音。</p>
+          <div class="row" style="margin-bottom:12px">
+            <select id="voice-tts-engine" style="width:220px">
+              <option value="local">🔇 100% 离线语音 (Windows SAPI)</option>
+              <option value="edge">🎙️ Edge 自然中文语音 (需联网)</option>
+            </select>
+            <label style="font-size:13px;display:flex;align-items:center;gap:6px;cursor:pointer">
+              <input type="checkbox" id="voice-use-rag" /> 结合私有知识库
+            </label>
+            <select id="voice-model" class="grow"></select>
+          </div>
+          <div style="display:flex;align-items:center;gap:16px;margin-bottom:12px">
+            <button id="btn-mic" class="mic-btn" onclick="toggleRecording()">🎙️</button>
+            <div>
+              <div id="voice-status" style="font-weight:600">点击麦克风开始说话（再次点击停止并自动回复）</div>
+              <div style="font-size:12px;color:var(--muted);margin-top:4px">OpenAI 兼容语音接口 <code>http://127.0.0.1:8787/v1</code> 已自动对接 Open WebUI</div>
+            </div>
+          </div>
+          <div class="row">
+            <input type="text" id="voice-text-input" class="grow" placeholder="也可以直接输入文字测试语音回复 + 朗读..." />
+            <button class="btn" onclick="sendVoiceText()">发送并朗读</button>
+          </div>
+          <audio id="voice-audio" controls style="width:100%;margin-top:10px"></audio>
+        </div>
+
+        <div class="card">
+          <h2>语音对话记录</h2>
+          <div id="voice-chat-log" class="chat-log">
+            <div class="msg ai">你好！我是你的本地无审查语音助手，录音转写、模型推理和离线朗读全部在本机完成。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 5: HYBRID MODELS -->
+    <div id="tab-models" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2>当前显存/内存驻留模型（Ollama）</h2>
+          <table>
+            <thead><tr><th>模型</th><th>总占用</th><th>显存 (VRAM)</th><th>操作</th></tr></thead>
+            <tbody id="running-models-body"></tbody>
+          </table>
+          <h2 style="margin-top:18px">已安装本地模型库</h2>
+          <div class="scroll-box" style="max-height:230px">
+            <table>
+              <thead><tr><th>名称</th><th>参数</th><th>量化</th><th>体积</th></tr></thead>
+              <tbody id="all-models-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>llama.cpp MoE 混合推理引擎 (:8080)</h2>
+          <p class="sub">使用 <code>-ot ".ffn_.*_exps.=CPU" --load-mode none</code>，热层锁 5070 Ti 显存，专家层放 64GB 内存（30B MoE 实测 34 tok/s 仅占 2GB 显存）。</p>
+          <div style="display:flex;flex-direction:column;gap:10px">
+            <label style="font-size:12.5px;color:var(--muted)">直接复用已安装的 Ollama MoE 模型（零重复占硬盘）</label>
+            <div class="row">
+              <select id="llama-ollama-select" class="grow"></select>
+              <button class="btn btn-purple" onclick="startLlamaFromOllama()">🚀 启动该 MoE</button>
+            </div>
+            <label style="font-size:12.5px;color:var(--muted);margin-top:6px">或指定 E:\LocalAI\models\gguf\ 下的独立 .gguf 文件</label>
+            <input type="text" id="llama-gguf-path" placeholder="例如 E:\LocalAI\models\gguf\Huihui-Qwen3.6-35B-A3B-Q4_K.gguf" />
+            <div id="gguf-quick-list" class="row"></div>
+            <div class="row">
+              <label style="font-size:13px">上下文:</label>
+              <select id="llama-ctx" style="width:120px">
+                <option value="8192">8K</option>
+                <option value="16384" selected>16K</option>
+                <option value="32768">32K</option>
+                <option value="65536">64K</option>
+              </select>
+              <label style="font-size:13px;display:flex;align-items:center;gap:6px">
+                <input type="checkbox" id="llama-moe-offload" checked /> MoE 专家层卸载到 64GB 内存
+              </label>
+            </div>
+            <div class="row">
+              <button class="btn" onclick="startLlama()">🚀 用上方 GGUF 启动</button>
+              <button class="btn btn-danger" onclick="stopLlama()">⏹️ 停止 llama-server</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    let PRESETS = {};
+    let CURRENT_PLAN = [];
+    let DIRECT_HISTORY = [
+      { role: 'system', content: '你是一个运行在用户本地工作站上的全能 AI 助手。请直接、坦率、准确、无多余说教地回答用户的中文或英文请求。' }
+    ];
+    let mediaRecorder = null;
+    let audioChunks = [];
+
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.display = 'block';
+      clearTimeout(window._tt);
+      window._tt = setTimeout(() => el.style.display = 'none', 3400);
+    }
+
+    function switchTab(id, btn) {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById('tab-' + id).classList.add('active');
+      btn.classList.add('active');
+      if (id === 'org') loadOrgHistory();
+      if (id === 'rag') loadRagDocs();
+      if (id === 'uncensored') loadCatalog();
+    }
+
+    function preferUncensoredSort(models) {
+      return [...models].sort((a, b) => {
+        const ua = /abliterated|dolphin|uncensored/i.test(a.name) ? 0 : 1;
+        const ub = /abliterated|dolphin|uncensored/i.test(b.name) ? 0 : 1;
+        return ua - ub;
+      });
+    }
+
+    async function refreshStatus() {
+      try {
+        const res = await fetch('/api/status');
+        const data = await res.json();
+
+        const g = data.gpu;
+        if (g.available) {
+          const usedGb = (g.vram_used_mb / 1024).toFixed(1);
+          const totalGb = (g.vram_total_mb / 1024).toFixed(1);
+          const pct = Math.min(100, Math.round(g.vram_used_mb / g.vram_total_mb * 100));
+          document.getElementById('gpu-vram').textContent = `${usedGb} / ${totalGb} GB`;
+          document.getElementById('gpu-temp').textContent = `${g.temp_c}°C`;
+          document.getElementById('gpu-name').textContent = g.name;
+          document.getElementById('gpu-util').textContent = `算力 ${g.gpu_util_pct}%`;
+          const bar = document.getElementById('bar-vram');
+          bar.style.width = pct + '%';
+          bar.className = 'bar-fill' + (pct > 88 ? ' warn' : '');
+        }
+
+        const h = data.host;
+        document.getElementById('ram-val').textContent = `${h.ram_used_gb} / ${h.ram_total_gb} GB`;
+        document.getElementById('ram-pct').textContent = `${h.ram_pct}%`;
+        document.getElementById('ram-free').textContent = `可用 ${h.ram_free_gb} GB`;
+        document.getElementById('cpu-info').textContent = `CPU ${h.cpu_pct}% (${h.cpu_cores}T)`;
+        document.getElementById('bar-ram').style.width = h.ram_pct + '%';
+
+        const diskUsedPct = Math.round((h.disk_total_gb - h.disk_free_gb) / h.disk_total_gb * 100);
+        document.getElementById('disk-val').textContent = `${h.disk_free_gb} GB 空闲`;
+        document.getElementById('bar-disk').style.width = diskUsedPct + '%';
+        document.getElementById('rag-count').textContent = `${data.rag_doc_count} 篇索引文档`;
+
+        const s = data.services;
+        document.getElementById('dot-ollama').className = 'dot' + (s.ollama.online ? ' on' : '');
+        document.getElementById('dot-llama').className = 'dot' + (s.llama_server.online ? ' on' : '');
+        document.getElementById('dot-webui').className = 'dot' + (s.open_webui.online ? ' on' : '');
+        document.getElementById('running-count').textContent = `${s.ollama.running.length} 模型驻留`;
+
+        const chatModels = preferUncensoredSort(
+          s.ollama.models.filter(m => !m.name.includes('embed') && !m.name.includes('bge'))
+        );
+        for (const selId of ['chat-model', 'rag-model', 'org-model', 'voice-model', 'llama-ollama-select']) {
+          const sel = document.getElementById(selId);
+          if (!sel) continue;
+          const prev = sel.value;
+          const opts = chatModels.map(m => {
+            const tag = /abliterated|dolphin|uncensored/i.test(m.name) ? '🔓 ' : '';
+            return `<option value="${m.name}">${tag}${m.name} (${m.size_gb} GB)</option>`;
+          }).join('');
+          if (opts && sel.innerHTML !== opts) {
+            sel.innerHTML = opts;
+            if (prev && chatModels.some(m => m.name === prev)) sel.value = prev;
+          }
+        }
+
+        const runBody = document.getElementById('running-models-body');
+        if (s.ollama.running.length === 0) {
+          runBody.innerHTML = '<tr><td colspan="4" style="color:var(--muted)">当前无驻留模型（显存已释放）</td></tr>';
+        } else {
+          runBody.innerHTML = s.ollama.running.map(m => `
+            <tr>
+              <td><b>${m.name}</b></td>
+              <td>${m.size_total_gb} GB</td>
+              <td>${m.size_vram_gb} GB</td>
+              <td><button class="btn btn-danger" style="padding:4px 9px;font-size:12px" onclick="unloadModel('${m.name}')">释放显存</button></td>
+            </tr>`).join('');
+        }
+
+        document.getElementById('all-models-body').innerHTML = s.ollama.models.map(m => `
+          <tr><td><b>${/abliterated|dolphin|uncensored/i.test(m.name) ? '🔓 ' : ''}${m.name}</b></td><td>${m.params}</td><td>${m.quant}</td><td>${m.size_gb} GB</td></tr>`).join('') || '<tr><td colspan="4">暂无模型</td></tr>';
+
+        document.getElementById('gguf-quick-list').innerHTML = s.gguf_files.map(f =>
+          `<button class="btn btn-secondary" style="font-size:12px;padding:5px 10px" onclick="document.getElementById('llama-gguf-path').value='${f.path.replace(/\\/g, '\\\\')}'">${f.name} (${f.size_gb}GB)</button>`
+        ).join('');
+      } catch (e) {}
+    }
+
+    async function stopAllServices() {
+      if (!confirm('确定停止全部本地 AI 服务（Ollama / Open WebUI / MoE / Hub）并释放全部显存？')) return;
+      await fetch('/api/system/stop-all', { method: 'POST' });
+      toast('已下发停止指令，正在释放全部显存...');
+    }
+
+    async function unloadModel(name) {
+      await fetch('/api/ollama/unload?model=' + encodeURIComponent(name), { method: 'POST' });
+      toast(`已请求释放模型 ${name} 的显存`);
+      setTimeout(refreshStatus, 800);
+    }
+
+    // ---- UNCENSORED CATALOG & DIRECT CHAT ----
+    async function loadCatalog() {
+      try {
+        const res = await fetch('/api/uncensored/catalog');
+        const data = await res.json();
+        updatePullBar(data.pull);
+        const box = document.getElementById('uncensored-catalog');
+        box.innerHTML = data.catalog.map(m => `
+          <div class="catalog-card ${m.installed ? 'installed' : ''}">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+              <div>
+                <div style="font-weight:700;font-size:13.5px">${m.title}</div>
+                <div style="margin:4px 0;display:flex;gap:6px;flex-wrap:wrap">
+                  <span class="pill">${m.badge}</span>
+                  <span class="pill cyan">${m.arch} · ${m.size_gb} GB</span>
+                  <span class="pill ${m.installed ? 'green' : ''}">${m.installed ? '✅ 已安装' : m.fit}</span>
+                </div>
+              </div>
+              <div style="display:flex;gap:6px;flex-shrink:0">
+                ${m.installed
+                  ? `<button class="btn btn-secondary" style="padding:5px 10px;font-size:12px" onclick="useModelNow('${m.id}', ${m.moe})">${m.moe ? '🚀 MoE启动' : '选中对话'}</button>`
+                  : `<button class="btn btn-purple" style="padding:5px 11px;font-size:12px" onclick="pullModel('${m.id}')">⬇️ 安装</button>`
+                }
+              </div>
+            </div>
+            <div style="font-size:12px;color:var(--muted);margin-top:5px">${m.desc}</div>
+            <div style="font-size:11px;color:#64748b;margin-top:3px"><code>${m.id}</code></div>
+          </div>`).join('');
+      } catch (e) {}
+    }
+
+    function updatePullBar(p) {
+      const box = document.getElementById('pull-progress-box');
+      if (!p || (!p.active && p.status !== 'error')) {
+        box.style.display = 'none';
+        return;
+      }
+      box.style.display = 'block';
+      document.getElementById('pull-label').textContent = p.error
+        ? `下载失败 (${p.model}): ${p.error}`
+        : `正在拉取 ${p.model} · ${p.status} (${p.completed_gb}/${p.total_gb} GB)`;
+      document.getElementById('pull-pct').textContent = `${p.percent}%`;
+      document.getElementById('pull-bar').style.width = `${p.percent}%`;
+    }
+
+    async function pullModel(name) {
+      const res = await fetch('/api/ollama/pull', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: name })
+      });
+      const data = await res.json();
+      toast(data.started ? `开始后台拉取无审查模型: ${name}` : data.message);
+      pollPullStatus();
+    }
+
+    function pullCustomModel() {
+      const name = document.getElementById('custom-pull-input').value.trim();
+      if (!name) return toast('请输入模型名称');
+      pullModel(name);
+    }
+
+    async function pollPullStatus() {
+      const res = await fetch('/api/ollama/pull/status');
+      const p = await res.json();
+      updatePullBar(p);
+      if (p.active) {
+        setTimeout(pollPullStatus, 1200);
+      } else if (p.status === 'success') {
+        toast(`✅ 无审查模型 ${p.model} 安装完成！`);
+        refreshStatus();
+        loadCatalog();
+      }
+    }
+
+    async function useModelNow(id, isMoe) {
+      if (isMoe) {
+        toast(`正在用 llama.cpp MoE 混合引擎加载 ${id}...`);
+        const res = await fetch('/api/llama/start', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ollama_model: id, ctx_size: 16384, moe_cpu_offload: true })
+        });
+        if (res.ok) {
+          document.getElementById('chat-backend').value = 'llama_server';
+          toast('MoE 无审查引擎已在 :8080 启动，对话已自动切换至 llama-server！');
+          setTimeout(refreshStatus, 2500);
+        } else {
+          const e = await res.json();
+          toast('启动失败: ' + (e.detail || '未知错误'));
+        }
+      } else {
+        document.getElementById('chat-backend').value = 'ollama';
+        document.getElementById('chat-model').value = id;
+        toast(`已切换无审查对话模型为 ${id}`);
+      }
+    }
+
+    function appendDirectMsg(role, text, meta = '') {
+      const log = document.getElementById('direct-chat-log');
+      const div = document.createElement('div');
+      div.className = 'msg ' + role;
+      div.textContent = text;
+      if (meta) {
+        const m = document.createElement('div');
+        m.className = 'msg-meta';
+        m.textContent = meta;
+        div.appendChild(m);
+      }
+      log.appendChild(div);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    function clearDirectChat() {
+      DIRECT_HISTORY = [DIRECT_HISTORY[0]];
+      document.getElementById('direct-chat-log').innerHTML = '<div class="msg ai">对话已清空，随时开始新话题。</div>';
+    }
+
+    async function sendDirectChat() {
+      const inp = document.getElementById('direct-chat-input');
+      const text = inp.value.trim();
+      if (!text) return;
+      inp.value = '';
+      appendDirectMsg('user', text);
+      DIRECT_HISTORY.push({ role: 'user', content: text });
+
+      const btn = document.getElementById('btn-chat-send');
+      btn.disabled = true; btn.textContent = '生成中...';
+      try {
+        const backend = document.getElementById('chat-backend').value;
+        const model = document.getElementById('chat-model').value || null;
+        const think = document.getElementById('chat-think').checked;
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ messages: DIRECT_HISTORY, model, backend, think })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || '推理失败');
+        DIRECT_HISTORY.push({ role: 'assistant', content: data.content });
+        appendDirectMsg('ai', data.content, `${data.model || backend} ${data.tokens_per_sec ? '· ' + data.tokens_per_sec + ' tok/s' : ''}`);
+      } catch (e) {
+        appendDirectMsg('ai', '请求失败: ' + e.message);
+      } finally {
+        btn.disabled = false; btn.textContent = '发送';
+      }
+    }
+
+    document.getElementById('direct-chat-input').addEventListener('keydown', e => {
+      if (e.ctrlKey && e.key === 'Enter') sendDirectChat();
+    });
+
+    // ---- RAG ----
+    async function loadRagDocs() {
+      const res = await fetch('/api/rag/docs');
+      const data = await res.json();
+      const body = document.getElementById('rag-doc-list');
+      if (!data.docs.length) {
+        body.innerHTML = '<tr><td colspan="4" style="color:var(--muted)">暂无文档，请上传或放入 E:\\LocalAI\\knowledge\\</td></tr>';
+        return;
+      }
+      body.innerHTML = data.docs.map(d => `
+        <tr>
+          <td title="${d.path}">${d.filename}</td>
+          <td>${d.chunks}</td>
+          <td>${d.size_kb} KB</td>
+          <td><button class="btn btn-danger" style="padding:3px 8px;font-size:12px" onclick="delRagDoc(${d.id})">删索引</button></td>
+        </tr>`).join('');
+    }
+
+    async function scanRag() {
+      toast('正在扫描并向量化本地知识库...');
+      const res = await fetch('/api/rag/scan', { method: 'POST' });
+      const data = await res.json();
+      toast(`扫描完成：新增/更新 ${data.indexed} 篇，未变 ${data.unchanged} 篇`);
+      loadRagDocs();
+      refreshStatus();
+    }
+
+    async function uploadRagFiles(files) {
+      for (const f of files) {
+        const fd = new FormData();
+        fd.append('file', f);
+        toast(`正在上传并索引 ${f.name}...`);
+        await fetch('/api/rag/upload', { method: 'POST', body: fd });
+      }
+      toast('文档上传并索引完成！');
+      loadRagDocs();
+      refreshStatus();
+    }
+
+    async function delRagDoc(id) {
+      await fetch('/api/rag/docs/' + id, { method: 'DELETE' });
+      loadRagDocs();
+      refreshStatus();
+    }
+
+    async function askRag() {
+      const q = document.getElementById('rag-q').value.trim();
+      if (!q) return;
+      const btn = document.getElementById('btn-rag-ask');
+      btn.disabled = true; btn.textContent = '思考中...';
+      document.getElementById('rag-answer').textContent = '正在检索本地知识库并推理...';
+      document.getElementById('rag-sources').innerHTML = '';
+      try {
+        const res = await fetch('/api/rag/ask', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            question: q,
+            backend: document.getElementById('rag-backend').value,
+            model: document.getElementById('rag-model').value || null,
+          })
+        });
+        const data = await res.json();
+        document.getElementById('rag-answer').textContent = data.content || '(无输出)';
+        document.getElementById('rag-meta').textContent = `${data.model || ''} ${data.tokens_per_sec ? '· ' + data.tokens_per_sec + ' tok/s' : ''}`;
+        document.getElementById('rag-sources').innerHTML = (data.sources || []).map((s, i) => `
+          <div class="source-chip">
+            <strong>[来源 ${i + 1}] ${s.filename}</strong> (片段 #${s.chunk_index + 1}, 相关度 ${s.score})<br/>
+            <span style="color:var(--muted)">${s.content.slice(0, 220)}...</span>
+          </div>`).join('');
+      } catch (e) {
+        document.getElementById('rag-answer').textContent = '请求失败: ' + e;
+      } finally {
+        btn.disabled = false; btn.textContent = '检索并回答';
+      }
+    }
+
+    document.getElementById('rag-q').addEventListener('keydown', e => {
+      if (e.ctrlKey && e.key === 'Enter') askRag();
+    });
+
+    // ---- ORGANIZER ----
+    async function loadPresets() {
+      const res = await fetch('/api/organizer/presets');
+      const data = await res.json();
+      PRESETS = { Desktop: data.presets[0].path, Downloads: data.presets[1].path, Inbox: data.presets[2].path };
+      document.getElementById('org-path').value = PRESETS.Inbox;
+    }
+    function setOrgPath(k) { document.getElementById('org-path').value = PRESETS[k] || ''; }
+
+    async function generatePlan() {
+      const target_dir = document.getElementById('org-path').value.trim();
+      if (!target_dir) return toast('请先输入目录路径');
+      const btn = document.getElementById('btn-org-plan');
+      btn.disabled = true; btn.textContent = 'AI 分析文件内容中...';
+      try {
+        const res = await fetch('/api/organizer/plan', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            target_dir,
+            rename_files: document.getElementById('org-rename').checked,
+            model: document.getElementById('org-model').value || null,
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || '失败');
+        CURRENT_PLAN = data.plan || [];
+        document.getElementById('org-plan-meta').textContent = `${CURRENT_PLAN.length} 个文件 · ${data.model || ''}`;
+        const body = document.getElementById('org-plan-body');
+        if (!CURRENT_PLAN.length) {
+          body.innerHTML = `<tr><td colspan="4" style="color:var(--muted)">${data.message || '没有需要整理的文件'}</td></tr>`;
+          document.getElementById('btn-org-apply').disabled = true;
+        } else {
+          body.innerHTML = CURRENT_PLAN.map((it, idx) => `
+            <tr>
+              <td><input type="checkbox" checked onchange="CURRENT_PLAN[${idx}].selected=this.checked" /></td>
+              <td>${it.name}<br/><span style="color:var(--muted);font-size:11px">${it.size_kb} KB</span></td>
+              <td><b style="color:var(--accent-2)">${it.category}/</b>${it.new_name}</td>
+              <td style="color:var(--muted)">${it.reason}</td>
+            </tr>`).join('');
+          document.getElementById('btn-org-apply').disabled = false;
+        }
+      } catch (e) {
+        toast('生成方案失败: ' + e.message);
+      } finally {
+        btn.disabled = false; btn.textContent = '1. 生成整理预览 (Dry-Run)';
+      }
+    }
+
+    async function applyPlan() {
+      const res = await fetch('/api/organizer/apply', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: CURRENT_PLAN })
+      });
+      const data = await res.json();
+      toast(`已安全移动 ${data.moved_count} 个文件（批次 ${data.batch_id}，随时可撤销）`);
+      document.getElementById('btn-org-apply').disabled = true;
+      loadOrgHistory();
+    }
+
+    async function loadOrgHistory() {
+      const res = await fetch('/api/organizer/history');
+      const data = await res.json();
+      const body = document.getElementById('org-history-body');
+      if (!data.history.length) {
+        body.innerHTML = '<tr><td colspan="4" style="color:var(--muted)">暂无整理历史</td></tr>';
+        return;
+      }
+      body.innerHTML = data.history.map(h => `
+        <tr>
+          <td><code>${h.batch_id}</code></td>
+          <td>${h.timestamp}</td>
+          <td>${h.count} 个</td>
+          <td>${h.undone ? '<span style="color:var(--muted)">已撤销</span>' : `<button class="btn btn-danger" style="padding:3px 8px;font-size:12px" onclick="undoLast('${h.batch_id}')">撤销</button>`}</td>
+        </tr>`).join('');
+    }
+
+    async function undoLast(batch_id = null) {
+      const res = await fetch('/api/organizer/undo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ batch_id })
+      });
+      const data = await res.json();
+      toast(data.ok ? `已恢复 ${data.restored} 个文件到原路径` : data.message);
+      loadOrgHistory();
+    }
+
+    // ---- VOICE ----
+    function addVoiceMsg(role, text, meta = '') {
+      const log = document.getElementById('voice-chat-log');
+      const div = document.createElement('div');
+      div.className = 'msg ' + role;
+      div.textContent = text;
+      if (meta) {
+        const m = document.createElement('div');
+        m.className = 'msg-meta';
+        m.textContent = meta;
+        div.appendChild(m);
+      }
+      log.appendChild(div);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    async function toggleRecording() {
+      const btn = document.getElementById('btn-mic');
+      const st = document.getElementById('voice-status');
+      if (mediaRecorder && mediaRecorder.state === 'recording') {
+        mediaRecorder.stop();
+        btn.classList.remove('recording');
+        st.textContent = '正在用本地 faster-whisper 转写...';
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        audioChunks = [];
+        mediaRecorder = new MediaRecorder(stream);
+        mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+        mediaRecorder.onstop = async () => {
+          stream.getTracks().forEach(t => t.stop());
+          const blob = new Blob(audioChunks, { type: 'audio/webm' });
+          const fd = new FormData();
+          fd.append('file', blob, 'speech.webm');
+          const tr = await fetch('/v1/audio/transcriptions', { method: 'POST', body: fd });
+          const trData = await tr.json();
+          if (!trData.text) {
+            st.textContent = '未检测到清晰语音，请重试。';
+            return;
+          }
+          addVoiceMsg('user', trData.text, `Whisper (${trData.device}) · ${trData.elapsed_ms} ms`);
+          await runVoiceReply(trData.text);
+        };
+        mediaRecorder.start();
+        btn.classList.add('recording');
+        st.textContent = '正在录音中... 再次点击麦克风停止';
+      } catch (e) {
+        toast('无法访问麦克风: ' + e.message);
+      }
+    }
+
+    async function sendVoiceText() {
+      const inp = document.getElementById('voice-text-input');
+      const txt = inp.value.trim();
+      if (!txt) return;
+      inp.value = '';
+      addVoiceMsg('user', txt, '文字输入');
+      await runVoiceReply(txt);
+    }
+
+    async function runVoiceReply(text) {
+      const st = document.getElementById('voice-status');
+      st.textContent = '本地大模型思考中...';
+      const engine = document.getElementById('voice-tts-engine').value;
+      const res = await fetch('/api/voice/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text,
+          use_rag: document.getElementById('voice-use-rag').checked,
+          model: document.getElementById('voice-model').value || null,
+          tts_engine: engine,
+        })
+      });
+      const data = await res.json();
+      addVoiceMsg('ai', data.reply, `${data.model || ''} · ${data.llm_ms} ms ${data.tokens_per_sec ? '· ' + data.tokens_per_sec + ' tok/s' : ''}`);
+      st.textContent = '正在本地合成语音...';
+      const ttsRes = await fetch('/v1/audio/speech', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ input: data.reply.replace(/[#*`]/g, '').slice(0, 600), engine })
+      });
+      const audioBlob = await ttsRes.blob();
+      const audioEl = document.getElementById('voice-audio');
+      audioEl.src = URL.createObjectURL(audioBlob);
+      audioEl.play().catch(() => {});
+      st.textContent = '就绪 — 点击麦克风继续对话';
+    }
+
+    // ---- LLAMA.CPP MOE ----
+    async function startLlamaFromOllama() {
+      const ollama_model = document.getElementById('llama-ollama-select').value;
+      if (!ollama_model) return toast('请先选择模型');
+      const res = await fetch('/api/llama/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ollama_model,
+          ctx_size: parseInt(document.getElementById('llama-ctx').value),
+          moe_cpu_offload: document.getElementById('llama-moe-offload').checked,
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) return toast(data.detail || '启动失败');
+      toast(`llama-server MoE 已加载 ${ollama_model} (:8080)`);
+      setTimeout(refreshStatus, 2500);
+    }
+
+    async function startLlama() {
+      const gguf_path = document.getElementById('llama-gguf-path').value.trim();
+      if (!gguf_path) return toast('请填写 GGUF 模型路径');
+      const res = await fetch('/api/llama/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          gguf_path,
+          ctx_size: parseInt(document.getElementById('llama-ctx').value),
+          moe_cpu_offload: document.getElementById('llama-moe-offload').checked,
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) return toast(data.detail || '启动失败');
+      toast('llama-server MoE 已启动（端口 8080）');
+      setTimeout(refreshStatus, 2500);
+    }
+
+    async function stopLlama() {
+      await fetch('/api/llama/stop', { method: 'POST' });
+      toast('llama-server 已停止');
+      setTimeout(refreshStatus, 800);
+    }
+
+    loadPresets();
+    loadRagDocs();
+    loadCatalog();
+    refreshStatus();
+    setInterval(refreshStatus, 4000);
+  </script>
+</body>
+</html>

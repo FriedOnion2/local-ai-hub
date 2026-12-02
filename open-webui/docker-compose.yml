@@ -1,0 +1,25 @@
+# 备用 Docker 部署配置（当前默认采用更省内存的原生 uv Python 3.12 运行模式）
+services:
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    container_name: localai-open-webui
+    ports:
+      - "127.0.0.1:3000:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      - OLLAMA_BASE_URL=http://host.docker.internal:11434
+      - OPENAI_API_BASE_URL=http://host.docker.internal:8080/v1
+      - OPENAI_API_KEY=local-llama-cpp
+      - RAG_EMBEDDING_ENGINE=ollama
+      - RAG_EMBEDDING_MODEL=bge-m3
+      - AUDIO_STT_ENGINE=openai
+      - AUDIO_STT_OPENAI_API_BASE_URL=http://host.docker.internal:8787/v1
+      - AUDIO_STT_OPENAI_API_KEY=local
+      - AUDIO_TTS_ENGINE=openai
+      - AUDIO_TTS_OPENAI_API_BASE_URL=http://host.docker.internal:8787/v1
+      - AUDIO_TTS_OPENAI_API_KEY=local
+      - WEBUI_AUTH=false
+    volumes:
+      - E:/LocalAI/open-webui/docker-data:/app/backend/data
+    restart: unless-stopped
