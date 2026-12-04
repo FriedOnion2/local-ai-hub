@@ -186,7 +186,8 @@
       <a class="badge" href="http://127.0.0.1:3000" target="_blank">
         <span id="dot-webui" class="dot"></span>Open WebUI :3000 ↗
       </a>
-      <button class="btn btn-danger" style="padding:5px 11px;font-size:12px" onclick="stopAllServices()">⏹️ 停服务释放显存</button>
+      <button class="btn btn-secondary" id="btn-release-vram" style="padding:5px 11px;font-size:12px" onclick="releaseVram()">🧹 一键释放显存</button>
+      <button class="btn btn-danger" id="btn-stop-all" style="padding:5px 11px;font-size:12px" onclick="stopAllServices()">⏹️ 停全部服务</button>
     </div>
   </header>
 
@@ -562,10 +563,41 @@
       } catch (e) {}
     }
 
+    async function releaseVram() {
+      const btn = document.getElementById('btn-release-vram');
+      btn.disabled = true; btn.textContent = '释放中...';
+      try {
+        const res = await fetch('/api/system/release-vram', { method: 'POST' });
+        const data = await res.json();
+        const freeGb = data.gpu && data.gpu.available ? (data.gpu.vram_free_mb / 1024).toFixed(1) : '?';
+        toast(`✅ 已清空全部模型！当前空闲显存: ${freeGb} GB`);
+        refreshStatus();
+      } catch (e) {
+        toast('释放失败: ' + e.message);
+      } finally {
+        btn.disabled = false; btn.textContent = '🧹 一键释放显存';
+      }
+    }
+
+    let _stopConfirmTimer = null;
+    let _stopArmed = false;
     async function stopAllServices() {
-      if (!confirm('确定停止全部本地 AI 服务（Ollama / Open WebUI / MoE / Hub）并释放全部显存？')) return;
+      const btn = document.getElementById('btn-stop-all');
+      if (!_stopArmed) {
+        _stopArmed = true;
+        btn.textContent = '⚠️ 再点一次确认停全部';
+        clearTimeout(_stopConfirmTimer);
+        _stopConfirmTimer = setTimeout(() => {
+          _stopArmed = false;
+          btn.textContent = '⏹️ 停全部服务';
+        }, 4000);
+        return;
+      }
+      _stopArmed = false;
+      clearTimeout(_stopConfirmTimer);
+      btn.textContent = '正在停止...';
       await fetch('/api/system/stop-all', { method: 'POST' });
-      toast('已下发停止指令，正在释放全部显存...');
+      toast('已停止全部本地 AI 服务并释放显存！');
     }
 
     async function unloadModel(name) {

@@ -262,8 +262,35 @@ async def api_start_llama_server(req: LlamaLaunchReq):
     return {"ok": True, "cmd": " ".join(cmd), "port": 8080, "model": str(model_path)}
 
 
+@app.post("/api/system/release-vram")
+async def api_release_vram():
+    # 1. Kill llama-server immediately
+    subprocess.run(
+        ["taskkill", "/F", "/IM", "llama-server.exe"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        creationflags=subprocess.CREATE_NO_WINDOW,
+    )
+    # 2. Unload all currently loaded Ollama models from VRAM
+    services = await get_services_status()
+    unloaded = []
+    for m in services.get("ollama", {}).get("running", []):
+        name = m.get("name")
+        if name:
+            await unload_ollama_model(name)
+            unloaded.append(name)
+    await asyncio.sleep(0.8)
+    return {"ok": True, "unloaded_ollama": unloaded, "gpu": get_gpu_stats(), "host": get_host_stats()}
+
+
 @app.post("/api/system/stop-all")
 async def api_stop_all():
+    subprocess.run(
+        ["taskkill", "/F", "/IM", "llama-server.exe"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        creationflags=subprocess.CREATE_NO_WINDOW,
+    )
     subprocess.Popen(
         ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", r"E:\LocalAI\scripts\stop-all.ps1"],
         creationflags=subprocess.CREATE_NO_WINDOW | subprocess.DETACHED_PROCESS,
