@@ -593,7 +593,7 @@
               </div>
               <div style="display:flex;gap:6px;flex-shrink:0">
                 ${m.installed
-                  ? `<button class="btn btn-secondary" style="padding:5px 10px;font-size:12px" onclick="useModelNow('${m.id}', ${m.moe})">${m.moe ? '🚀 MoE启动' : '选中对话'}</button>`
+                  ? `<button class="btn btn-secondary" style="padding:5px 10px;font-size:12px" onclick="useModelNow('${m.id}', ${m.moe || Boolean(m.gguf_file)}, ${m.cpu_moe_layers || 0})">${m.gguf_file ? '🚀 一键加载' : '选中对话'}</button>`
                   : `<button class="btn btn-purple" style="padding:5px 11px;font-size:12px" onclick="pullModel('${m.id}')">⬇️ 安装</button>`
                 }
               </div>
@@ -648,17 +648,22 @@
       }
     }
 
-    async function useModelNow(id, isMoe) {
-      if (isMoe) {
-        toast(`正在用 llama.cpp MoE 混合引擎加载 ${id}...`);
+    async function useModelNow(id, useLlama, cpuMoeLayers = 26) {
+      if (useLlama) {
+        toast(`正在用 llama-server 满血加载 ${id}...`);
         const res = await fetch('/api/llama/start', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ollama_model: id, ctx_size: 16384, moe_cpu_offload: true })
+          body: JSON.stringify({
+            ollama_model: id,
+            ctx_size: 16384,
+            moe_cpu_offload: cpuMoeLayers > 0,
+            cpu_moe_layers: cpuMoeLayers,
+          })
         });
         if (res.ok) {
           document.getElementById('chat-backend').value = 'llama_server';
-          toast('MoE 无审查引擎已在 :8080 启动，对话已自动切换至 llama-server！');
+          toast('llama-server 已启动 (:8080)，对话已自动切换至该特化模型！');
           setTimeout(refreshStatus, 2500);
         } else {
           const e = await res.json();

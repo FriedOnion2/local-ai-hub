@@ -14,7 +14,7 @@ from pydantic import BaseModel
 
 from .config import GGUF_DIR, HUB_DIR, KNOWLEDGE_DIR, LLAMA_BIN_DIR, LOGS_DIR, load_config, save_config
 from .llm_client import chat_completion, unload_ollama_model
-from .model_catalog import UNCENSORED_CATALOG, get_pull_status, resolve_local_gguf, start_pull
+from .model_catalog import UNCENSORED_CATALOG, get_catalog_entry, get_pull_status, resolve_local_gguf, start_pull
 from .organizer import apply_organize_plan, generate_organize_plan, list_history, scan_folder, undo_batch
 from .rag_engine import (
     delete_document,
@@ -214,10 +214,18 @@ async def api_start_llama_server(req: LlamaLaunchReq):
         "--jinja",
         "--alias", req.ollama_model or model_path.stem,
     ]
-    if req.moe_cpu_offload:
+    # Auto-tune MoE CPU layer split per known model if caller didn't override
+    entry = get_catalog_entry(req.ollama_model or model_path.name)
+    use_moe_offload = req.moe_cpu_offload
+    cpu_moe_layers = req.cpu_moe_layers
+    if entry is not None:
+        use_moe_offload = bool(entry.get("moe", True))
+        cpu_moe_layers = int(entry.get("cpu_moe_layers", req.cpu_moe_layers))
+
+    if use_moe_offload:
         # Fill 16GB RTX 5070 Ti VRAM with hot Attention + early MoE layers, offload remaining MoE layers to 64GB RAM
-        if req.cpu_moe_layers > 0:
-            cmd.extend(["--n-cpu-moe", str(req.cpu_moe_layers), "--load-mode", "none"])
+        if cpu_moe_layers > 0:
+            cmd.extend(["--n-cpu-moe", str(cpu_moe_layers), "--load-mode", "none"])
         else:
             cmd.extend(["-ot", r".ffn_.*_exps.=CPU", "--load-mode", "none"])
 

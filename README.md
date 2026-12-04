@@ -13,10 +13,12 @@
 
 ## 本机实测性能（RTX 5070 Ti 16GB + Ultra 7 265KF + 64GB RAM）
 
-| 模型 | 架构与量化 | 运行方式 | 生成速度 | 显存 (VRAM) | 内存 (RAM) |
+| 模型 | 架构与量化 | 运行方式 | 实测生成速度 | 显存 (VRAM) | 内存 (RAM) |
 |---|---|---|---|---|---|
-| **`Qwen4-35B-A3B-Heretic`** | Qwen4 MoE 35B+PLE (Q4_K_M) | `llama-server --n-cpu-moe 26` | **`58.8 tok/s`** | `~8.2 GB` (满血甜点) | **`12.6 GB`** |
-| `huihui_ai/qwen3-abliterated:14b-v2` | Dense 14B (Q4) | Ollama 全显存 | **`70.3 tok/s`** | `~8.7 GB` | `0 GB` |
+| **`Qwen4-35B-A3B-Heretic-Q6_K`** | Qwen4 MoE 35B+PLE (近无损 Q6_K, 47.5GB) | `llama-server --n-cpu-moe 32` | **`50.9 tok/s`** | `~8.1 GB` 增量 | **`20.7 GB`** |
+| **`Qwen3-Coder-Next 80B-A3B`** | 代码特化 MoE 80B (Q4_K_M, 45.2GB) | `llama-server --n-cpu-moe 38` | **`48.6 tok/s`** | **`15.1 / 16 GB`** | **`35.1 GB`** |
+| **`Mistral-Small-Drummer-22B`** | 创作/RP 特化 Dense 22B (Q4_K_M, 12.4GB) | `llama-server` 全显存（建议 8K 上下文） | `45+ tok/s`（满显存） | `~13.5 GB` | `0 GB` |
+| `huihui_ai/qwen3-abliterated:14b-v2` | Dense 14B (Q4, 9.0GB) | Ollama 全显存 | **`70.3 tok/s`** | `~8.7 GB` | `0 GB` |
 
 ## 项目结构
 
