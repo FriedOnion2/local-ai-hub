@@ -244,8 +244,9 @@
             <div class="msg ai">已连接本地无审查模型引擎。所有对话 100% 在本机运行，不上传云端、无过滤审查。默认优先使用 <b>huihui_ai/qwen3-abliterated</b> 系列。</div>
           </div>
           <div class="row" style="align-items:stretch">
-            <textarea id="direct-chat-input" class="grow" style="min-height:54px" placeholder="直接输入问题（Ctrl+Enter 发送）..."></textarea>
+            <textarea id="direct-chat-input" class="grow" style="min-height:54px" placeholder="直接输入问题（Ctrl+Enter 发送，支持实时流式输出）..."></textarea>
             <button class="btn btn-purple" id="btn-chat-send" onclick="sendDirectChat()">发送</button>
+            <button class="btn btn-danger" id="btn-chat-stop" onclick="stopDirectChat()" style="display:none">⏹️ 停止</button>
           </div>
         </div>
 
@@ -696,6 +697,15 @@
       document.getElementById('direct-chat-log').innerHTML = '<div class="msg ai">对话已清空，随时开始新话题。</div>';
     }
 
+    let CHAT_ABORT = null;
+
+    function stopDirectChat() {
+      if (CHAT_ABORT) {
+        CHAT_ABORT.abort();
+        CHAT_ABORT = null;
+      }
+    }
+
     async function sendDirectChat() {
       const inp = document.getElementById('direct-chat-input');
       const text = inp.value.trim();
@@ -705,24 +715,93 @@
       DIRECT_HISTORY.push({ role: 'user', content: text });
 
       const btn = document.getElementById('btn-chat-send');
-      btn.disabled = true; btn.textContent = '生成中...';
+      const stopBtn = document.getElementById('btn-chat-stop');
+      btn.disabled = true; btn.textContent = '输出中...';
+      stopBtn.style.display = 'inline-block';
+
+      const log = document.getElementById('direct-chat-log');
+      const bubble = document.createElement('div');
+      bubble.className = 'msg ai';
+      const thinkEl = document.createElement('div');
+      thinkEl.style.cssText = 'font-size:12px;color:#94a3b8;border-left:2px solid #475569;padding-left:8px;margin-bottom:6px;display:none;white-space:pre-wrap';
+      const textEl = document.createElement('div');
+      textEl.textContent = '▌';
+      const metaEl = document.createElement('div');
+      metaEl.className = 'msg-meta';
+      bubble.appendChild(thinkEl);
+      bubble.appendChild(textEl);
+      bubble.appendChild(metaEl);
+      log.appendChild(bubble);
+      log.scrollTop = log.scrollHeight;
+
+      let fullContent = '';
+      let fullReasoning = '';
+      CHAT_ABORT = new AbortController();
+
       try {
         const backend = document.getElementById('chat-backend').value;
         const model = document.getElementById('chat-model').value || null;
         const think = document.getElementById('chat-think').checked;
-        const res = await fetch('/api/chat', {
+        const res = await fetch('/api/chat/stream', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ messages: DIRECT_HISTORY, model, backend, think })
+          body: JSON.stringify({ messages: DIRECT_HISTORY, model, backend, think }),
+          signal: CHAT_ABORT.signal,
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || '推理失败');
-        DIRECT_HISTORY.push({ role: 'assistant', content: data.content });
-        appendDirectMsg('ai', data.content, `${data.model || backend} ${data.tokens_per_sec ? '· ' + data.tokens_per_sec + ' tok/s' : ''}`);
+        if (!res.ok) {
+          const errTxt = await res.text();
+          throw new Error(errTxt.slice(0, 200));
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+        let buf = '';
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          const parts = buf.split('\n\n');
+          buf = parts.pop() || '';
+          for (const part of parts) {
+            const line = part.trim();
+            if (!line.startsWith('data:')) continue;
+            let ev;
+            try { ev = JSON.parse(line.slice(5).trim()); } catch { continue; }
+            if (ev.error) {
+              textEl.textContent = '⚠️ ' + ev.error;
+              return;
+            }
+            if (ev.reasoning) {
+              fullReasoning += ev.reasoning;
+              thinkEl.style.display = 'block';
+              thinkEl.textContent = '💭 思考中:\n' + fullReasoning;
+            }
+            if (ev.delta) {
+              fullContent += ev.delta;
+              textEl.textContent = fullContent + '▌';
+            }
+            if (ev.done) {
+              textEl.textContent = fullContent || (fullReasoning ? '（仅输出了思考过程，可调大生成长度）' : '(无输出)');
+              metaEl.textContent = `${ev.model || backend} ${ev.tokens_per_sec ? '· ' + ev.tokens_per_sec + ' tok/s' : ''}`;
+            }
+            log.scrollTop = log.scrollHeight;
+          }
+        }
+        if (fullContent) {
+          textEl.textContent = fullContent;
+          DIRECT_HISTORY.push({ role: 'assistant', content: fullContent });
+        }
       } catch (e) {
-        appendDirectMsg('ai', '请求失败: ' + e.message);
+        if (e.name === 'AbortError') {
+          textEl.textContent = (fullContent || '') + ' [已停止]';
+          if (fullContent) DIRECT_HISTORY.push({ role: 'assistant', content: fullContent });
+        } else {
+          textEl.textContent = '请求失败: ' + e.message;
+        }
       } finally {
+        CHAT_ABORT = null;
         btn.disabled = false; btn.textContent = '发送';
+        stopBtn.style.display = 'none';
       }
     }
 

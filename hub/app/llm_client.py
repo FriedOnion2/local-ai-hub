@@ -1,4 +1,6 @@
-from typing import Any
+from typing import Any, AsyncIterator
+import json
+import time
 import httpx
 from .config import load_config
 
@@ -110,6 +112,104 @@ async def chat_completion(
             "tokens_per_sec": tps,
             "eval_count": eval_count,
         }
+
+
+async def chat_stream(
+    messages: list[dict[str, str]],
+    model: str | None = None,
+    backend: str = "ollama",
+    temperature: float = 0.5,
+    think: bool = False,
+) -> AsyncIterator[dict[str, Any]]:
+    cfg = load_config()
+    t0 = time.perf_counter()
+    token_chunks = 0
+
+    try:
+        if backend == "llama_server":
+            payload: dict[str, Any] = {
+                "model": model or "local-moe",
+                "messages": messages,
+                "temperature": temperature,
+                "stream": True,
+                "chat_template_kwargs": {"enable_thinking": think},
+            }
+            async with httpx.AsyncClient(timeout=httpx.Timeout(300.0, connect=10.0)) as client:
+                async with client.stream("POST", f"{cfg['llama_server_url']}/v1/chat/completions", json=payload) as r:
+                    if r.status_code == 503:
+                        yield {"error": "llama-server 正在加载大模型权重，请等右上角 MoE :8080 变绿后再发（约 15-30 秒）。"}
+                        return
+                    r.raise_for_status()
+                    used_model = "llama-server"
+                    final_tps = None
+                    async for line in r.aiter_lines():
+                        if not line.startswith("data:"):
+                            continue
+                        raw = line[5:].strip()
+                        if raw == "[DONE]":
+                            break
+                        try:
+                            ev = json.loads(raw)
+                        except Exception:
+                            continue
+                        used_model = ev.get("model") or used_model
+                        tim = ev.get("timings")
+                        if tim and tim.get("predicted_per_second"):
+                            final_tps = round(tim["predicted_per_second"], 1)
+                        choices = ev.get("choices") or []
+                        if not choices:
+                            continue
+                        delta = choices[0].get("delta") or {}
+                        c = delta.get("content") or ""
+                        rc = delta.get("reasoning_content") or ""
+                        if c or rc:
+                            token_chunks += 1
+                            yield {"delta": c, "reasoning": rc}
+                    dt = max(0.01, time.perf_counter() - t0)
+                    yield {
+                        "done": True,
+                        "model": used_model,
+                        "tokens_per_sec": final_tps or round(token_chunks / dt, 1),
+                    }
+            return
+
+        chosen = await pick_available_chat_model(model)
+        payload = {
+            "model": chosen,
+            "messages": messages,
+            "stream": True,
+            "think": think,
+            "options": {"temperature": temperature},
+        }
+        async with httpx.AsyncClient(timeout=httpx.Timeout(300.0, connect=10.0)) as client:
+            async with client.stream("POST", f"{cfg['ollama_url']}/api/chat", json=payload) as r:
+                r.raise_for_status()
+                tps = None
+                async for line in r.aiter_lines():
+                    if not line.strip():
+                        continue
+                    try:
+                        ev = json.loads(line)
+                    except Exception:
+                        continue
+                    msg = ev.get("message") or {}
+                    c = msg.get("content") or ""
+                    rc = msg.get("thinking") or ""
+                    if c or rc:
+                        token_chunks += 1
+                        yield {"delta": c, "reasoning": rc}
+                    if ev.get("done"):
+                        ec = ev.get("eval_count") or 0
+                        ed = (ev.get("eval_duration") or 0) / 1e9
+                        tps = round(ec / ed, 1) if ed > 0 else None
+                yield {"done": True, "model": chosen, "tokens_per_sec": tps}
+    except httpx.ConnectError:
+        target = "llama-server (:8080)，请先在右侧点击「🚀 一键加载」" if backend == "llama_server" else "Ollama (:11434)"
+        yield {"error": f"无法连接到 {target}"}
+    except httpx.HTTPStatusError as exc:
+        yield {"error": f"推理引擎返回错误 HTTP {exc.response.status_code}"}
+    except Exception as exc:
+        yield {"error": str(exc)}
 
 
 async def unload_ollama_model(model_name: str) -> bool:

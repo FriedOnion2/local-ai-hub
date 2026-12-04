@@ -6,14 +6,15 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
+import json
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .config import GGUF_DIR, HUB_DIR, KNOWLEDGE_DIR, LLAMA_BIN_DIR, LOGS_DIR, load_config, save_config
-from .llm_client import chat_completion, unload_ollama_model
+from .llm_client import chat_completion, chat_stream, unload_ollama_model
 from .model_catalog import UNCENSORED_CATALOG, get_catalog_entry, get_pull_status, resolve_local_gguf, start_pull
 from .organizer import apply_organize_plan, generate_organize_plan, list_history, scan_folder, undo_batch
 from .rag_engine import (
@@ -174,12 +175,34 @@ async def api_ollama_pull_status():
 
 @app.post("/api/chat")
 async def api_direct_chat(req: DirectChatReq):
-    return await chat_completion(
-        messages=req.messages,
-        model=req.model,
-        backend=req.backend,
-        temperature=req.temperature,
-        think=req.think,
+    try:
+        return await chat_completion(
+            messages=req.messages,
+            model=req.model,
+            backend=req.backend,
+            temperature=req.temperature,
+            think=req.think,
+        )
+    except Exception as exc:
+        raise HTTPException(503, f"模型推理请求失败：{exc}")
+
+
+@app.post("/api/chat/stream")
+async def api_direct_chat_stream(req: DirectChatReq):
+    async def event_gen():
+        async for chunk in chat_stream(
+            messages=req.messages,
+            model=req.model,
+            backend=req.backend,
+            temperature=req.temperature,
+            think=req.think,
+        ):
+            yield f"data: {json.dumps(chunk, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(
+        event_gen(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
 
 
