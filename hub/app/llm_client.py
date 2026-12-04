@@ -72,6 +72,7 @@ async def chat_completion(
             "messages": messages,
             "temperature": temperature,
             "stream": False,
+            "chat_template_kwargs": {"enable_thinking": think},
         }
         if format_json:
             payload["response_format"] = {"type": "json_object"}
@@ -79,8 +80,11 @@ async def chat_completion(
             r = await client.post(f"{cfg['llama_server_url']}/v1/chat/completions", json=payload)
             r.raise_for_status()
             data = r.json()
-            content = data["choices"][0]["message"]["content"]
-            return {"content": content, "model": data.get("model", "llama-server"), "backend": "llama_server"}
+            msg = data["choices"][0]["message"]
+            content = (msg.get("content") or "").strip() or (msg.get("reasoning_content") or "").strip()
+            tim = data.get("timings") or {}
+            tps = round(tim["predicted_per_second"], 1) if tim.get("predicted_per_second") else None
+            return {"content": content, "model": data.get("model", "llama-server"), "backend": "llama_server", "tokens_per_sec": tps}
 
     chosen = await pick_available_chat_model(model)
     payload = {

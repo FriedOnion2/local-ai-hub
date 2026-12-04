@@ -4,60 +4,63 @@ from pathlib import Path
 from typing import Any
 import httpx
 
-from .config import ROOT_DIR, load_config
+from .config import GGUF_DIR, ROOT_DIR, load_config
 
 OLLAMA_MODELS_DIR = ROOT_DIR / "models" / "ollama"
 
 UNCENSORED_CATALOG: list[dict[str, Any]] = [
     {
+        "id": "hf.co/synthetic0x/Qwen4-35B-A3B-Heretic-GGUF:Q4_K_M",
+        "gguf_file": "Qwen4-35B-A3B-Heretic-Q4_K_M.gguf",
+        "title": "Qwen4-35B-A3B Heretic 无审查（最新 Qwen4 旗舰 MoE）",
+        "arch": "Qwen4 MoE 35B+PLE (3.8B激活)",
+        "size_gb": 33.5,
+        "fit": "16GB 显存 + 64GB 内存绝配 · 1M 上下文",
+        "badge": "Qwen4 旗舰",
+        "moe": True,
+        "desc": "最新 Qwen4 开源主力，采用 Heretic 去审查 + imatrix 校准量化，热层锁 5070 Ti 显存、专家与 PLE 层放 64GB 内存，全面替代旧版 Qwen3 30B。",
+    },
+    {
         "id": "huihui_ai/qwen3-abliterated:14b-v2",
-        "title": "Qwen3-14B Abliterated v2（全显存极速主力）",
+        "title": "Qwen3-14B Abliterated v2（全显存极速轻主力）",
         "arch": "Dense 14B",
-        "size_gb": 9.3,
+        "size_gb": 9.0,
         "fit": "16GB 显存全装 · ~70 tok/s",
-        "badge": "推荐主力",
+        "badge": "极速日常",
         "moe": False,
-        "desc": "中文/英文极强、低拒绝率无审查微调版，完整放入 RTX 5070 Ti 显存，日常对话/写作/RAG/整理文件飞快。",
+        "desc": "完整装进 5070 Ti 显存，70 tok/s 毫秒级响应，适合语音助手、文件自动整理和日常轻量任务。",
     },
     {
-        "id": "huihui_ai/qwen3-abliterated:30b-a3b-instruct-2507-q4_K_M",
-        "title": "Qwen3-30B-A3B MoE Abliterated（64GB 内存协同主力）",
-        "arch": "MoE 30B (3B激活)",
-        "size_gb": 18.6,
-        "fit": "2GB 显存 + 17GB 内存 · ~34 tok/s",
-        "badge": "MoE 必装",
+        "id": "hf.co/kitaniai/Qwen4-35B-A3B-Uncensored-GGUF:Q4_K_M",
+        "gguf_file": "Qwen4-35B-A3B-Uncensored-Q4_K_M.gguf",
+        "title": "Qwen4-35B-A3B Uncensored (KitaniAI 版)",
+        "arch": "Qwen4 MoE 35B+PLE (3.8B激活)",
+        "size_gb": 33.6,
+        "fit": "16GB 显存 + 64GB 内存 · 1M 上下文",
+        "badge": "Qwen4 备选",
         "moe": True,
-        "desc": "稀疏激活指令直出版（无冗余思考废话），配合 llama.cpp -ot 把专家层放 64GB 内存，高速且几乎不占显存。",
+        "desc": "社区高人气 KitaniAI 制作的 Qwen4-35B-A3B 无审查版，适合作为 Heretic 版本的备选风格。",
     },
     {
-        "id": "hf.co/huihui-ai/Huihui-Qwen3.6-35B-A3B-abliterated-MTP-GGUF:Q4_K",
-        "title": "Qwen3.6-35B-A3B MoE Abliterated（新一代大 MoE）",
-        "arch": "MoE 35B (3B激活)",
-        "size_gb": 20.2,
-        "fit": "3GB 显存 + 18GB 内存 · 高速",
-        "badge": "新一代 MoE",
+        "id": "hf.co/synthetic0x/Qwen4-35B-A3B-Heretic-GGUF:IQ3_M",
+        "gguf_file": "Qwen4-35B-A3B-Heretic-IQ3_M.gguf",
+        "title": "Qwen4-35B-A3B Heretic IQ3_M（省内存轻量版）",
+        "arch": "Qwen4 MoE 35B+PLE (3.8B激活)",
+        "size_gb": 25.8,
+        "fit": "16GB 显存 + 26GB 内存",
+        "badge": "Qwen4 轻量",
         "moe": True,
-        "desc": "Hugging Face 320万+下载的新一代 Qwen3.6 35B 稀疏无审查版，知识面与长文创作更强。",
+        "desc": "相比 Q4_K_M 节省约 8GB 内存占用，适合同时开多个大型应用或游戏时运行 Qwen4。",
     },
     {
         "id": "hf.co/huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF:UD-IQ4_XS",
-        "title": "Qwen3.8-27B Abliterated（高智商全显存压缩版）",
+        "title": "Qwen3.8-27B Abliterated（27B 全显存高密版）",
         "arch": "Dense 27B",
         "size_gb": 13.4,
         "fit": "16GB 显存极限全装",
-        "badge": "27B 旗舰",
+        "badge": "27B 稠密",
         "moe": False,
-        "desc": "470万+下载的 27B 无审查高密模型，Unsloth Dynamic IQ4_XS 刚好压进 5070 Ti 16GB 显存。",
-    },
-    {
-        "id": "huihui_ai/qwen3-abliterated:32b-q4_K_M",
-        "title": "Qwen3-32B Abliterated（强推理重型稠密）",
-        "arch": "Dense 32B",
-        "size_gb": 20.0,
-        "fit": "14GB 显存 + 6GB 内存混合",
-        "badge": "重型推理",
-        "moe": False,
-        "desc": "32B 稠密无审查版，复杂分析、深度写作与代码能力突出。",
+        "desc": "Unsloth Dynamic IQ4_XS 刚好压进 5070 Ti 16GB 显存的 27B 无审查稠密模型。",
     },
     {
         "id": "dolphin3:8b",
@@ -67,17 +70,7 @@ UNCENSORED_CATALOG: list[dict[str, Any]] = [
         "fit": "5GB 显存 · 120+ tok/s",
         "badge": "超轻极速",
         "moe": False,
-        "desc": "经典 Dolphin 无审查系列，显存占用极低，适合边打游戏边开后台语音/杂活助手。",
-    },
-    {
-        "id": "dolphin-mixtral:8x7b",
-        "title": "Dolphin Mixtral 8x7B MoE（47B 经典无审查）",
-        "arch": "MoE 47B (13B激活)",
-        "size_gb": 26.4,
-        "fit": "吃满 16GB 显存 + 64GB 内存",
-        "badge": "47B MoE",
-        "moe": True,
-        "desc": "经典 8x7B 无审查创意写作 MoE，充分利用 64GB 大内存优势。",
+        "desc": "经典 Dolphin 无审查系列，显存占用极低，适合边打游戏边开后台语音助手。",
     },
 ]
 
@@ -93,6 +86,19 @@ _PULL_STATE: dict[str, Any] = {
 _PULL_TASK: asyncio.Task | None = None
 
 
+def resolve_local_gguf(model_name: str) -> Path | None:
+    """Resolve either a direct GGUF filename in E:\\LocalAI\\models\\gguf or an Ollama manifest blob."""
+    direct = GGUF_DIR / model_name
+    if direct.is_file():
+        return direct
+    for entry in UNCENSORED_CATALOG:
+        if entry["id"] == model_name and entry.get("gguf_file"):
+            cand = GGUF_DIR / entry["gguf_file"]
+            if cand.is_file():
+                return cand
+    return resolve_ollama_gguf_blob(model_name)
+
+
 def resolve_ollama_gguf_blob(model_name: str) -> Path | None:
     """Resolve an Ollama model name (library, namespace/name, or hf.co/user/repo) to its GGUF blob."""
     if ":" in model_name:
@@ -106,7 +112,6 @@ def resolve_ollama_gguf_blob(model_name: str) -> Path | None:
     elif len(segments) == 2:
         manifest_path = OLLAMA_MODELS_DIR / "manifests" / "registry.ollama.ai" / segments[0] / segments[1] / tag
     else:
-        # e.g. hf.co/owner/repo
         manifest_path = OLLAMA_MODELS_DIR / "manifests" / Path(*segments) / tag
 
     if not manifest_path.exists():

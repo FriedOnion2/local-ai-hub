@@ -15,10 +15,8 @@
 
 | 模型 | 架构与量化 | 运行方式 | 生成速度 | 显存 (VRAM) | 内存 (RAM) |
 |---|---|---|---|---|---|
+| **`Qwen4-35B-A3B-Heretic`** | Qwen4 MoE 35B+PLE (Q4_K_M) | `llama-server --n-cpu-moe 26` | **`58.8 tok/s`** | `~8.2 GB` (满血甜点) | **`12.6 GB`** |
 | `huihui_ai/qwen3-abliterated:14b-v2` | Dense 14B (Q4) | Ollama 全显存 | **`70.3 tok/s`** | `~8.7 GB` | `0 GB` |
-| `qwen3:14b` | Dense 14B (Q4) | Ollama 全显存 | **`71.4 tok/s`** | `~8.7 GB` | `0 GB` |
-| `huihui_ai/qwen3-abliterated:30b-a3b-instruct-2507-q4_K_M` | MoE 30B-A3B (Q4) | `llama-server -ot` 混合卸载 | **`38.1 tok/s`** | **`~2.0 GB`** | **`~17.2 GB`** |
-| `qwen3:30b` | MoE 30B-A3B (Q4) | `llama-server -ot` 混合卸载 | **`33.8 tok/s`** | **`~2.0 GB`** | **`~17.2 GB`** |
 
 ## 项目结构
 

@@ -8,8 +8,9 @@
 #>
 param(
   [string]$ModelPath = "",
-  [string]$OllamaModel = "huihui_ai/qwen3-abliterated:30b-a3b-instruct-2507-q4_K_M",
-  [int]$CtxSize = 32768,
+  [string]$OllamaModel = "huihui_ai/qwen3-abliterated:14b-v2",
+  [int]$CtxSize = 16384,
+  [int]$CpuMoeLayers = 26,
   [int]$Threads = 14,
   [int]$Port = 8080,
   [switch]$NoMoeCpuOffload
@@ -67,6 +68,9 @@ if (-not $ModelPath -or -not (Test-Path $ModelPath)) {
 Get-Process -Name "llama-server" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Milliseconds 300
 
+$modelAlias = [System.IO.Path]::GetFileNameWithoutExtension($ModelPath)
+if ($modelAlias -like "sha256-*") { $modelAlias = "local-moe-hybrid" }
+
 $argsList = @(
   "-m", $ModelPath,
   "--host", "127.0.0.1",
@@ -78,12 +82,16 @@ $argsList = @(
   "-ctk", "q8_0",
   "-ctv", "q8_0",
   "--jinja",
-  "--alias", "local-moe-hybrid"
+  "--alias", $modelAlias
 )
 
 if (-not $NoMoeCpuOffload) {
-  # 关键调优：Attention & 共享层全在 5070 Ti 16GB 显存，MoE 路由专家层放 64GB 内存
-  $argsList += @("-ot", ".ffn_.*_exps.=CPU", "--load-mode", "none")
+  # 针对 16GB 显存 + 64GB 内存甜点调优：前半部分 MoE 专家层吃满 5070 Ti GDDR7 显存，后 $CpuMoeLayers 层放内存
+  if ($CpuMoeLayers -gt 0) {
+    $argsList += @("--n-cpu-moe", "$CpuMoeLayers", "--load-mode", "none")
+  } else {
+    $argsList += @("-ot", ".ffn_.*_exps.=CPU", "--load-mode", "none")
+  }
 }
 
 Write-Host "启动 llama-server MoE 混合推理 (: $Port)..." -ForegroundColor Green

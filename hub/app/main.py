@@ -14,7 +14,7 @@ from pydantic import BaseModel
 
 from .config import GGUF_DIR, HUB_DIR, KNOWLEDGE_DIR, LLAMA_BIN_DIR, LOGS_DIR, load_config, save_config
 from .llm_client import chat_completion, unload_ollama_model
-from .model_catalog import UNCENSORED_CATALOG, get_pull_status, resolve_ollama_gguf_blob, start_pull
+from .model_catalog import UNCENSORED_CATALOG, get_pull_status, resolve_local_gguf, start_pull
 from .organizer import apply_organize_plan, generate_organize_plan, list_history, scan_folder, undo_batch
 from .rag_engine import (
     delete_document,
@@ -96,6 +96,7 @@ class LlamaLaunchReq(BaseModel):
     ollama_model: str | None = None
     ctx_size: int = 16384
     moe_cpu_offload: bool = True
+    cpu_moe_layers: int = 26
     n_gpu_layers: int = 99
     threads: int = 14
 
@@ -143,12 +144,17 @@ async def api_unload_model(model: str):
 @app.get("/api/uncensored/catalog")
 async def api_uncensored_catalog():
     services = await get_services_status()
-    installed = {m["name"] for m in services["ollama"]["models"]}
+    installed_ollama = {m["name"] for m in services["ollama"]["models"]}
+    installed_ggufs = {f["name"] for f in services["gguf_files"]}
     items = []
     for entry in UNCENSORED_CATALOG:
-        is_inst = entry["id"] in installed or any(
-            m.startswith(entry["id"].split(":")[0]) and (":" not in entry["id"] or m == entry["id"])
-            for m in installed
+        is_inst = (
+            entry["id"] in installed_ollama
+            or (entry.get("gguf_file") in installed_ggufs)
+            or any(
+                m.startswith(entry["id"].split(":")[0]) and (":" not in entry["id"] or m == entry["id"])
+                for m in installed_ollama
+            )
         )
         items.append({**entry, "installed": is_inst})
     return {"catalog": items, "pull": get_pull_status()}
@@ -187,7 +193,7 @@ async def api_start_llama_server(req: LlamaLaunchReq):
     if req.gguf_path and req.gguf_path.strip():
         model_path = Path(req.gguf_path.strip())
     elif req.ollama_model:
-        model_path = resolve_ollama_gguf_blob(req.ollama_model.strip())
+        model_path = resolve_local_gguf(req.ollama_model.strip())
     if not model_path or not model_path.exists():
         raise HTTPException(404, f"未找到可用的 GGUF 模型文件: {req.gguf_path or req.ollama_model}")
 
@@ -209,8 +215,11 @@ async def api_start_llama_server(req: LlamaLaunchReq):
         "--alias", req.ollama_model or model_path.stem,
     ]
     if req.moe_cpu_offload:
-        # Keep hot Attention + shared layers on 16GB RTX 5070 Ti, offload cold MoE experts to 64GB RAM
-        cmd.extend(["-ot", r".ffn_.*_exps.=CPU", "--load-mode", "none"])
+        # Fill 16GB RTX 5070 Ti VRAM with hot Attention + early MoE layers, offload remaining MoE layers to 64GB RAM
+        if req.cpu_moe_layers > 0:
+            cmd.extend(["--n-cpu-moe", str(req.cpu_moe_layers), "--load-mode", "none"])
+        else:
+            cmd.extend(["-ot", r".ffn_.*_exps.=CPU", "--load-mode", "none"])
 
     log_file = open(LOGS_DIR / "llama-server.log", "wb")
     subprocess.Popen(

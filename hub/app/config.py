@@ -26,7 +26,7 @@ DEFAULT_CONFIG = {
     "open_webui_url": "http://127.0.0.1:3000",
     "default_chat_model": "huihui_ai/qwen3-abliterated:14b-v2",
     "fast_utility_model": "huihui_ai/qwen3-abliterated:14b-v2",
-    "default_moe_model": "huihui_ai/qwen3-abliterated:30b-a3b-instruct-2507-q4_K_M",
+    "default_moe_model": "Qwen4-35B-A3B-Heretic-Q4_K_M.gguf",
     "embed_model": "bge-m3",
     "watched_rag_dirs": [str(KNOWLEDGE_DIR)],
     "whisper_model": "small",
